@@ -23,13 +23,15 @@ jobs:
 
       - name: Install Unity CLI
         run: |
-          curl -fsSL https://public-cdn.cloud.unity3d.com/hub/prod/cli/install.sh | UNITY_CLI_CHANNEL=beta bash
-          export PATH="$HOME/.local/bin:$PATH"
+          curl -fsSL https://public-cdn.cloud.unity3d.com/hub/prod/cli/install.sh | bash
+          UNITY_CLI=$(find "$HOME" -maxdepth 5 -name unity -type f 2>/dev/null | head -1)
+          echo "UNITY_CLI=$UNITY_CLI"
+          if [ -z "$UNITY_CLI" ]; then echo "unity cli not found"; ls -la "$HOME/.local/bin" 2>/dev/null; exit 1; fi
+          echo "$(dirname "$UNITY_CLI")" >> "$GITHUB_PATH"
           unity --version
 
       - name: Install Unity 6000.6.0f1 + iOS module
         run: |
-          export PATH="$HOME/.local/bin:$PATH"
           unity install 6000.6.0f1 -m ios --cm
           echo "== editor path =="
           find /Applications/Unity -maxdepth 4 -name "Unity" -type f 2>/dev/null
@@ -38,7 +40,6 @@ jobs:
 
       - name: Unity auth login (browser click needed)
         run: |
-          export PATH="$HOME/.local/bin:$PATH"
           echo "== auth status before =="
           unity auth status || true
           for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
@@ -56,7 +57,6 @@ jobs:
 
       - name: Activate Personal license
         run: |
-          export PATH="$HOME/.local/bin:$PATH"
           unity license activate --personal --accept-eula
           unity license status
 
