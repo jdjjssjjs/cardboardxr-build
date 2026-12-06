@@ -3,7 +3,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
-  workflows: write
 jobs:
   unpack:
     runs-on: ubuntu-latest
@@ -13,11 +12,11 @@ jobs:
         run: |
           python3 -c "import zipfile; zipfile.ZipFile('cardboardxr-build.zip').extractall('extracted')"
           cp -R extracted/. .
-          rm -rf extracted cardboardxr-build.zip
+          rm -rf extracted cardboardxr-build.zip .github/workflows/build-ios.yml
       - name: Commit extracted tree
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "Extract CardboardXR source and build workflow"
+          git commit -m "Extract CardboardXR source"
           git push
