@@ -1,0 +1,101 @@
+name: Build iOS IPA
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          echo "== before =="
+          df -h /
+          xcrun simctl delete all 2>/dev/null || true
+          xcrun simctl runtime list 2>/dev/null | grep -v '^=' | awk '{print $NF}' | tail -n +2 | xargs -I{} xcrun simctl runtime delete "{}" 2>/dev/null || true
+          sudo rm -rf ~/Library/Developer/CoreSimulator/Caches ~/Library/Developer/Xcode/iOS\ DeviceSupport 2>/dev/null || true
+          brew cleanup -s 2>/dev/null || true
+          rm -rf ~/Library/Caches/pip ~/Library/Caches/Homebrew 2>/dev/null || true
+          echo "== after =="
+          df -h /
+
+      - name: Install Unity CLI
+        run: |
+          curl -fsSL https://public-cdn.cloud.unity3d.com/hub/prod/cli/install.sh | UNITY_CLI_CHANNEL=beta bash
+          export PATH="$HOME/.local/bin:$PATH"
+          unity --version
+
+      - name: Install Unity 6000.6.0f1 + iOS module
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          unity install 6000.6.0f1 -m ios --cm
+          echo "== editor path =="
+          find /Applications/Unity -maxdepth 4 -name "Unity" -type f 2>/dev/null
+          df -h /
+        timeout-minutes: 90
+
+      - name: Unity auth login (browser click needed)
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          echo "== auth status before =="
+          unity auth status || true
+          for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+            echo "== auth attempt $attempt (a fresh URL appears above) =="
+            if unity auth login 2>&1 | tee auth.log; then
+              echo "AUTH_OK"
+              exit 0
+            fi
+            echo "== auth attempt $attempt failed, retrying in 3s =="
+            sleep 3
+          done
+          echo "AUTH_FAILED"
+          exit 1
+        timeout-minutes: 120
+
+      - name: Activate Personal license
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          unity license activate --personal --accept-eula
+          unity license status
+
+      - name: Unity export iOS Xcode project
+        run: |
+          UNITY_BIN=$(find /Applications/Unity -name Unity -path '*MacOS*' -type f | head -1)
+          echo "UNITY_BIN=$UNITY_BIN"
+          "$UNITY_BIN" -batchmode -quit -projectPath "$GITHUB_WORKSPACE" -buildTarget iOS \
+            -executeMethod ProjectBootstrap.StereoBuilder.BuildIos -logFile ios.log
+          EC=$?
+          tail -60 ios.log
+          exit $EC
+        timeout-minutes: 60
+
+      - name: Xcode build (unsigned)
+        run: |
+          xcodebuild -project Builds/iOS/Unity-iPhone.xcodeproj -scheme Unity-iPhone \
+            -configuration Debug -sdk iphoneos -derivedDataPath Builds/derived \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+        timeout-minutes: 60
+
+      - name: Package IPA
+        run: |
+          APP=$(find Builds/derived/Build/Products -maxdepth 2 -name '*.app' -type d | head -1)
+          echo "APP=$APP"
+          ls "$APP" | head -20
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          rm -f CardboardXR-1.0.0.ipa
+          ditto -c -k --sequesterRsrc --keepParent Payload CardboardXR-1.0.0.ipa
+          ls -la CardboardXR-1.0.0.ipa
+          df -h /
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CardboardXR-ipa
+          path: |
+            CardboardXR-1.0.0.ipa
+            ios.log
+            auth.log
+          if-no-files-found: error
