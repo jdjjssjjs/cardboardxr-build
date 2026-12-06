@@ -27,6 +27,7 @@ jobs:
           UNITY_CLI=$(find "$HOME" -maxdepth 5 -name unity -type f 2>/dev/null | head -1)
           echo "UNITY_CLI=$UNITY_CLI"
           if [ -z "$UNITY_CLI" ]; then echo "unity cli not found"; ls -la "$HOME/.local/bin" 2>/dev/null; exit 1; fi
+          export PATH="$(dirname "$UNITY_CLI"):$PATH"
           echo "$(dirname "$UNITY_CLI")" >> "$GITHUB_PATH"
           unity --version
 
